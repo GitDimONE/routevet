@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Run unit and non-mutation invariant tests
+        run: swift test
+
+      - name: Build release binary
+        run: swift build -c release
+
+      - name: Verify CLI smoke checks and JSON exit-code parity
+        run: |
+          BIN=.build/release/routevet
+          "$BIN" --version
+          "$BIN" --help >/dev/null
+          rc=0
+          out=$("$BIN" --offline --quick --json) || rc=$?
+          if [[ "$rc" -ne 0 && "$rc" -ne 1 && "$rc" -ne 2 ]]; then
+            echo "Unexpected exit code: $rc" >&2
+            exit 1
+          fi
+          printf '%s' "$out" | /usr/bin/python3 -B -c '
+          import json, sys
+          rc = int(sys.argv[1])
+          d = json.load(sys.stdin)
+          assert d["tool"] == "routevet"
+          assert d["schemaVersion"] == 1
+          assert d["exitCode"] == rc, (d["exitCode"], rc)
+          assert d["host"]["ipsMasked"] is True
+          assert len(d["checks"]) == 4
+          ' "$rc"
+
+      - name: Verify standalone release packaging and formula
+        run: |
+          out=$(mktemp -d "${RUNNER_TEMP:-/tmp}/routevet-ci-pkg.XXXXXXXX")
+          trap 'rm -rf "$out"' EXIT
+          ./packaging/release.sh "$out"
+          (cd "$out" && /usr/bin/shasum -a 256 -c routevet-*.tar.gz.sha256)
+          /usr/bin/ruby -c "$out/routevet.rb"

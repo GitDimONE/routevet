@@ -1,0 +1,28 @@
+class Routevet < Formula
+  desc "Read-only macOS network boundary and egress leak auditor"
+  homepage "__HOMEPAGE__"
+  url "__TARBALL_URL__"
+  sha256 "__SHA256__"
+  license "MIT"
+  version "__VERSION__"
+
+  depends_on :macos
+  depends_on macos: :ventura
+  depends_on arch: :arm64
+
+  def install
+    bin.install "routevet"
+  end
+
+  test do
+    require "English"
+    require "json"
+    assert_match version.to_s, shell_output("#{bin}/routevet --version")
+    output = IO.popen([bin/"routevet", "--offline", "--quick", "--json"], &:read)
+    assert_includes [0, 1, 2], $CHILD_STATUS.exitstatus
+    parsed = JSON.parse(output)
+    assert_equal "routevet", parsed["tool"]
+    assert_equal 1, parsed["schemaVersion"]
+    assert_equal $CHILD_STATUS.exitstatus, parsed["exitCode"]
+  end
+end
