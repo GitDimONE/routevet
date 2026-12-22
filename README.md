@@ -11,11 +11,11 @@ They do not certify Vesper or any other VPN.
 
 ## Start with a local check
 
-Build from source on macOS 13 or later with Swift 6. There are no third-party
+Routevet 0.1.1 is a source-only release. Build on macOS 13 or later with Swift 6. There are no third-party
 package dependencies. The examples below use the binary in the checkout.
 
 ```sh
-git clone https://github.com/GitDimONE/routevet.git
+git clone --branch v0.1.1 --depth 1 https://github.com/GitDimONE/routevet.git
 cd routevet
 swift build -c release
 .build/release/routevet --offline --quick
