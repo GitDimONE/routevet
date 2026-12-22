@@ -4,7 +4,7 @@ export PATH=/usr/bin:/bin:/usr/sbin:/sbin
 umask 022
 
 usage() {
-    printf '%s\n' 'Usage: packaging/release.sh <abs-output-dir> [--version <semver>] [--repo <owner/repo>]' >&2
+    printf '%s\n' 'Usage: packaging/release.sh <abs-output-dir> [--test-only] [--version <semver>] [--repo <owner/repo>]' >&2
     exit 2
 }
 
@@ -18,11 +18,13 @@ if top=$(/usr/bin/git -C "$pkg_root" rev-parse --show-toplevel 2>/dev/null); the
     repo_root=$(cd -- "$top" && pwd -P)
 fi
 
+test_only=0
 version=""
 gh_repo="GitDimONE/routevet"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --test-only) test_only=1; shift ;;
         --version)
             [[ $# -ge 2 && -n "$2" ]] || usage
             version="$2"
@@ -71,6 +73,17 @@ for forbidden in (os.path.realpath(repo_root), os.path.realpath(pkg_root)):
         raise SystemExit(f"Refusing to write release artifacts inside repository: {resolved}")
 PY
 
+if (( ! test_only )); then
+    : "${ROUTEVET_SIGN_IDENTITY:?Set a Developer ID Application identity or use --test-only}"
+    : "${ROUTEVET_NOTARY_PROFILE:?Set a notarytool keychain profile}"
+    [[ "$ROUTEVET_SIGN_IDENTITY" == "Developer ID Application: "* ]] || exit 2
+    [[ "$pkg_root" == "$repo_root" && -z "$(git -C "$pkg_root" status --porcelain)" ]] || {
+        echo "Distribution requires a clean standalone checkout." >&2
+        exit 1
+    }
+    printf 'Packaging source %s\n' "$(git -C "$pkg_root" rev-parse HEAD)"
+fi
+
 stage=$(/usr/bin/mktemp -d "${TMPDIR:-/tmp}/routevet-release.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 
@@ -89,6 +102,9 @@ bin_path="$stage/build/release/routevet"
 }
 
 pkg_name="routevet-${version}-macos-arm64"
+if (( test_only )); then
+    pkg_name="$pkg_name-test-only"
+fi
 payload="$stage/$pkg_name"
 staged_out="$stage/out"
 mkdir -p -- "$payload" "$staged_out"
@@ -97,6 +113,22 @@ mkdir -p -- "$payload" "$staged_out"
 /bin/cp -- "$pkg_root/README.md" "$payload/README.md"
 /bin/chmod 0755 "$payload/routevet"
 /bin/chmod 0644 "$payload/LICENSE" "$payload/README.md"
+
+if (( ! test_only )); then
+    codesign --force --options runtime --timestamp --sign "$ROUTEVET_SIGN_IDENTITY" "$payload/routevet"
+    codesign --verify --strict "$payload/routevet"
+    ditto -c -k --keepParent "$payload" "$stage/submission.zip"
+    xcrun notarytool submit "$stage/submission.zip" --keychain-profile "$ROUTEVET_NOTARY_PROFILE" \
+        --wait --output-format json > "$stage/result.json"
+    python3 -B - "$stage/result.json" <<'PYTHON'
+import json, sys
+with open(sys.argv[1]) as result:
+    receipt = json.load(result)
+print("Notarization", receipt["id"], receipt["status"])
+if receipt["status"] != "Accepted":
+    raise SystemExit("Apple did not accept this submission.")
+PYTHON
+fi
 
 staged_tarball="$staged_out/${pkg_name}.tar.gz"
 staged_sha="${staged_tarball}.sha256"
@@ -128,6 +160,10 @@ PY
 verify_dir="$stage/verify"
 mkdir -p -- "$verify_dir"
 /usr/bin/tar -xzf "$staged_tarball" -C "$verify_dir"
+if (( ! test_only )); then
+    cmp "$payload/routevet" "$verify_dir/routevet"
+    codesign --verify --strict --check-notarization "$verify_dir/routevet"
+fi
 got_version=$("$verify_dir/routevet" --version)
 [[ "$got_version" == "routevet ${version}" ]] || {
     printf 'Packaged binary version mismatch: got %q, expected %q\n' "$got_version" "routevet ${version}" >&2

@@ -154,8 +154,9 @@ final class AuditVerdictTests: XCTestCase {
         }
         XCTAssertTrue(json.contains("88.198.45.x"))
         XCTAssertTrue(json.contains("2a01:4f8:c010::x"))
-        XCTAssertTrue(text.contains("Zero system configuration changes were made."))
-        XCTAssertTrue(text.contains(RouteVetMetadata.vesperURL))
+        XCTAssertTrue(text.contains("Routevet made no changes to network settings."))
+        XCTAssertFalse(text.contains("github.com"))
+        XCTAssertTrue(report.checks[3].findings.contains { $0.summary.contains("direct probe") })
     }
 
     func testUpperSplitPrefixCompetingTunnelBlocksTailscaleCLI() {
@@ -295,7 +296,7 @@ final class AuditVerdictTests: XCTestCase {
         )
         XCTAssertEqual(report.topology.pfSummary?.physicalBlockIPv4Present, false)
         XCTAssertEqual(report.checks[3].verdict, .warn)
-        XCTAssertFalse(report.checks[3].findings.map(\.summary).joined().contains("FAIL-CLOSED"))
+        XCTAssertFalse(report.checks[3].findings.map(\.summary).joined().contains("PF currently blocks"))
         XCTAssertNotEqual(report.checks[0].verdict, .pass)
         XCTAssertNotEqual(report.checks[2].verdict, .pass)
     }
@@ -368,6 +369,7 @@ final class AuditVerdictTests: XCTestCase {
 
         XCTAssertEqual(report.exitCode, 0)
         XCTAssertEqual(report.counts.pass, 4)
+        XCTAssertTrue(report.checks[3].findings.contains { $0.summary.contains("IPv4 on en0. Tunnel loss was not tested.") })
         XCTAssertEqual(report.topology.pfSummary?.physicalBlockIPv4Present, true)
         XCTAssertEqual(report.topology.pfSummary?.physicalBlockIPv6Present, true)
         XCTAssertEqual(report.topology.pfSummary?.enforcingAnchors, ["com.apple/000.local.vesper.macos"])

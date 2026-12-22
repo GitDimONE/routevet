@@ -11,18 +11,18 @@ public enum CLIAction: Sendable, Equatable {
 
 func usageText() -> String {
     """
-    routevet \(RouteVetMetadata.version) — Read-only macOS network boundary & egress leak auditor
+    routevet \(RouteVetMetadata.version) — Read-only macOS network diagnostics
 
     Usage:
       routevet [options]
 
     Options:
-      --quick               Instant 4-vector audit only (~5s, no live watch)
+      --quick               Run once without the 30-second watch
       --watch <sec>         Live enN/route/DNS watch duration (0-300, default: 30)
       --wake-test           Interactive sleep/wake post-wake loop (up to 15s post-wake)
       --wake-timeout <sec>  Max wait for sleep/wake transition (10-600, default: 180)
-      --offline             Local OS forensics only (zero external packets)
-      --inspect-pf          Read-only /dev/pf inspection (requires sudo; probes drop to SUDO_UID)
+      --offline             Disable active network probes
+      --inspect-pf          Read PF rules with sudo. Probes run unprivileged.
       --show-ips            Unmask public IPv4/IPv6 addresses in output
       --json                Emit machine-readable JSON
       --no-color            Disable ANSI colors (also honors NO_COLOR and non-TTY stdout)
@@ -35,10 +35,11 @@ func usageText() -> String {
       2  No FAIL, one or more checks WARN
       64 Invalid CLI usage
 
-    Transparent probe targets (disabled with --offline):
+    Default live mode sends requests, including over physical interfaces.
+    Probe targets (disabled with --offline):
       \(RouteVetMetadata.ipv4WitnessAddress):443 (\(RouteVetMetadata.witnessHost)/cdn-cgi/trace)
       [\(RouteVetMetadata.ipv6WitnessAddress)]:443 (\(RouteVetMetadata.witnessHost)/cdn-cgi/trace)
-      \(RouteVetMetadata.fallbackDNSServer):53 (UDP) & :853 (TCP reachability) + physical enN scoped DNS (UDP/53)
+      \(RouteVetMetadata.fallbackDNSServer):53 (UDP) & :853 (TCP reachability) + scoped IPv4 DNS (UDP/53, example.com)
     """
 }
 

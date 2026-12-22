@@ -173,18 +173,23 @@ public enum TailscaleAudit {
         var findings: [EvidenceItem] = []
         let phys = topology.physicalInterface ?? "enN"
 
-        // Affirmative PF policy evidence is required to report FAIL-CLOSED.
-        let pfConfirmedClosed: Bool = {
+        // This snapshot only establishes IPv4 policy on the sampled interface.
+        let ipv4BlockObserved: Bool = {
             guard let pf = topology.pfSummary, pf.inspected, pf.enabled == true,
                   pf.physicalBlockIPv4Present == true else { return false }
             if case .reachable? = physicalProbe { return false }
             return true
         }()
-        let physicalOpen: Bool = {
-            if case .reachable? = physicalProbe { return true }
-            if topology.pfSummary?.inspected == true, topology.pfSummary?.enabled == false { return true }
-            return false
+        let exposure: String? = {
+            if case .reachable? = physicalProbe {
+                return "A direct probe reached the IPv4 witness via \(phys)."
+            }
+            if topology.pfSummary?.inspected == true, topology.pfSummary?.enabled == false {
+                return "PF is disabled. Tunnel fallback via \(phys) is possible."
+            }
+            return nil
         }()
+        let blockSummary = "PF currently blocks outbound IPv4 on \(phys). Tunnel loss was not tested."
 
         // Case 1: Multi-tunnel conflict (passive gate prevented CLI call).
         if let conflict = topology.routeConflict {
@@ -193,10 +198,10 @@ public enum TailscaleAudit {
                 severity: .skip,
                 summary: "Skipped Tailscale CLI query due to competing tunnel route (passive safety gate)"
             ))
-            if physicalOpen {
+            if let exposure {
                 findings.append(EvidenceItem(
                     severity: .fail,
-                    summary: "FAIL-OPEN: Current snapshot shows no verified kernel PF fence on \(phys); tunnel drop may fall back to \(phys)"
+                    summary: exposure
                 ))
                 return CheckResult(
                     id: .tailscaleFallback,
@@ -204,13 +209,13 @@ public enum TailscaleAudit {
                     title: "Tailscale Exit-Node & Tunnel Fallback Posture",
                     verdict: .fail,
                     findings: findings,
-                    nextAction: "Resolve the competing tunnel and enforce a fail-closed PF boundary on \(phys)."
+                    nextAction: "Review the tunnel and outbound policy on \(phys) before relying on fallback protection."
                 )
             }
-            if pfConfirmedClosed {
+            if ipv4BlockObserved {
                 findings.append(EvidenceItem(
                     severity: .pass,
-                    summary: "FAIL-CLOSED: Active kernel PF boundary verified for \(phys) despite competing tunnels"
+                    summary: blockSummary
                 ))
                 return CheckResult(
                     id: .tailscaleFallback,
@@ -292,10 +297,10 @@ public enum TailscaleAudit {
                 )
             }
 
-            if physicalOpen {
+            if let exposure {
                 findings.append(EvidenceItem(
                     severity: .fail,
-                    summary: "FAIL-OPEN (inferred from snapshot): no verified kernel PF boundary blocks uid >= 501 on \(phys); exit drop or daemon restart may fall back to \(phys)"
+                    summary: exposure
                 ))
                 return CheckResult(
                     id: .tailscaleFallback,
@@ -303,14 +308,14 @@ public enum TailscaleAudit {
                     title: "Tailscale Exit-Node & Tunnel Fallback Posture",
                     verdict: .fail,
                     findings: findings,
-                    nextAction: "Arm a fail-closed kernel PF anchor that only permits root-owned Tailscale transport tuples on \(phys)."
+                    nextAction: "Review the tunnel and outbound policy on \(phys) before relying on fallback protection."
                 )
             }
 
-            if pfConfirmedClosed {
+            if ipv4BlockObserved {
                 findings.append(EvidenceItem(
                     severity: .pass,
-                    summary: "FAIL-CLOSED: Active kernel PF rule blocks outbound IPv4 on \(phys); exit drop holds traffic fenced"
+                    summary: blockSummary
                 ))
                 return CheckResult(
                     id: .tailscaleFallback,
@@ -346,10 +351,10 @@ public enum TailscaleAudit {
             if let tailscaleNote {
                 findings.append(EvidenceItem(severity: .warn, summary: tailscaleNote))
             }
-            if physicalOpen {
+            if let exposure {
                 findings.append(EvidenceItem(
                     severity: .fail,
-                    summary: "FAIL-OPEN (inferred from snapshot): tunnel drop may fall back to \(phys) because no verified PF boundary blocks uid >= 501"
+                    summary: exposure
                 ))
                 return CheckResult(
                     id: .tailscaleFallback,
@@ -357,13 +362,13 @@ public enum TailscaleAudit {
                     title: "Tailscale Exit-Node & Tunnel Fallback Posture",
                     verdict: .fail,
                     findings: findings,
-                    nextAction: "Arm a fail-closed kernel PF anchor on \(phys) if zero-leak fallback is required."
+                    nextAction: "Review the tunnel and outbound policy on \(phys) before relying on fallback protection."
                 )
             }
-            if pfConfirmedClosed {
+            if ipv4BlockObserved {
                 findings.append(EvidenceItem(
                     severity: .pass,
-                    summary: "FAIL-CLOSED: Active kernel PF rule blocks outbound IPv4 on \(phys)"
+                    summary: blockSummary
                 ))
                 return CheckResult(
                     id: .tailscaleFallback,

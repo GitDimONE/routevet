@@ -37,7 +37,7 @@ public enum ReportRenderer {
         }
 
         var lines: [String] = []
-        lines.append(bold("\(safe.tool) \(safe.version) — macOS Network Boundary & Egress Audit"))
+        lines.append(bold("\(safe.tool) \(safe.version) — macOS network diagnostics"))
 
         let role = safe.host.elevated
             ? "uid=\(safe.host.euid) (root, probes as uid=\(safe.host.probeUID.map(String.init) ?? "none"))"
@@ -129,8 +129,7 @@ public enum ReportRenderer {
         lines.append("")
         let c = safe.counts
         lines.append(bold("Summary: \(c.pass) PASS · \(c.fail) FAIL · \(c.warn) WARN · \(c.skip) SKIP (exit \(safe.exitCode))"))
-        lines.append("Zero system configuration changes were made.")
-        lines.append(dim("Permanent macOS kernel PF boundary: \(RouteVetMetadata.vesperURL)"))
+        lines.append("Routevet made no changes to network settings.")
         return lines.joined(separator: "\n") + "\n"
     }
 }

@@ -2,9 +2,8 @@ import Foundation
 
 public enum RouteVetMetadata {
     public static let toolName = "routevet"
-    public static let version = "0.1.0"
+    public static let version = "0.1.1"
     public static let schemaVersion = 1
-    public static let vesperURL = "https://github.com/GitDimONE/vesper"
     public static let ipv4WitnessAddress = "104.16.123.96"
     public static let ipv4UpperWitnessAddress = "198.41.0.4"
     public static let ipv6WitnessAddress = "2606:4700::6810:7b60"

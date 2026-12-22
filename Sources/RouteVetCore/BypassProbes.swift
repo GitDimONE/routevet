@@ -765,8 +765,8 @@ public enum BypassProbes {
 
         let verdict: Verdict = hasFailure ? .fail : (hasWarning ? .warn : .pass)
         let action: String? = hasFailure
-            ? "Install a fail-closed PF boundary blocking uid >= 501 outbound traffic on \(targetLabel) (allowing root-only transport tuples)."
-            : (hasWarning ? "Run without --offline (and with sudo --inspect-pf or --wake-test) to confirm kernel PF enforcement on \(targetLabel)." : nil)
+            ? "Review direct traffic on \(targetLabel) against your intended VPN policy."
+            : (hasWarning ? "Use --offline --inspect-pf with sudo to inspect current rules on \(targetLabel)." : nil)
 
         return CheckResult(
             id: .physicalEnBypass,

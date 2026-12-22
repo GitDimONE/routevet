@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   macos:
     runs-on: macos-15
@@ -43,6 +46,11 @@ jobs:
         run: |
           out=$(mktemp -d "${RUNNER_TEMP:-/tmp}/routevet-ci-pkg.XXXXXXXX")
           trap 'rm -rf "$out"' EXIT
-          ./packaging/release.sh "$out"
+          if ./packaging/release.sh "$out"; then
+            echo "Distribution succeeded without credentials" >&2
+            exit 1
+          fi
+          ./packaging/release.sh "$out" --test-only
+          test -f "$out"/routevet-*-test-only.tar.gz
           (cd "$out" && /usr/bin/shasum -a 256 -c routevet-*.tar.gz.sha256)
           /usr/bin/ruby -c "$out/routevet.rb"
